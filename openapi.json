@@ -831,6 +831,28 @@
         }
       }
     },
+    "/api/v1/canonical_batch_schedule": {
+      "get": {
+        "operationId": "getCanonicalBatchSchedule",
+        "summary": "Get when the next canonical batch starts.",
+        "description": "**UNSTABLE**: exists for the CoW Swap frontend; its path, response and semantics can change without notice.\n\nOrders with `enableWaitForCow` in their `appData` stay out of auctions until the next canonical batch. Canonical batches start at the Unix times that are a multiple of `intervalSeconds`. An order placed now is expected to join `nextBatch`, but one the backend first sees after `nextBatch` started joins the batch after it.\n",
+        "responses": {
+          "200": {
+            "description": "The canonical batch schedule.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CanonicalBatchSchedule"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Canonical batches are not enabled."
+          }
+        }
+      }
+    },
     "/api/v1/app_data/{app_data_hash}": {
       "get": {
         "operationId": "getAppDataByHash",
@@ -1736,9 +1758,14 @@
             "nullable": true
           },
           "validFrom": {
-            "description": "Earliest time (unix seconds) at which the order may enter a batch auction, taken from the order's `appData`. Omitted when the order has no lower bound (eligible immediately). Mutually exclusive with `enableFastPath`: an order that sets both is rejected.\n",
+            "description": "Earliest time (unix seconds) at which the order may enter a batch auction, taken from the order's `appData`. Omitted when the order has no lower bound (eligible immediately). Mutually exclusive with `enableFastPath` and `enableWaitForCow`: an order that sets more than one of them is rejected. For orders with `enableWaitForCow`, the backend sets it to the canonical batch the order joins, shortly after the order is placed.\n",
             "type": "integer",
             "nullable": true
+          },
+          "waitForCow": {
+            "description": "Whether the order requested the wait-for-CoW execution mode via the `enableWaitForCow` flag in its `appData`. Such orders are held back until the next canonical batch auction starts to give them a higher chance to be matched with a counterparty (a CoW). Different protocol fees may apply, e.g. no volume fee. Omitted when `false`. Mutually exclusive with `enableFastPath` and `validFrom`, and not supported for presign orders (`WaitForCowPreSignUnsupported`). Orders and quotes are rejected with `WaitForCowDisabled` when canonical batches are not enabled; see `GET /api/v1/canonical_batch_schedule`.\n",
+            "type": "boolean",
+            "default": false
           },
           "settlementContract": {
             "description": "The address of the CoW Protocol settlement contract that this order is valid for. Orders are only valid on the settlement contract they were signed for.\n",
@@ -2339,7 +2366,10 @@
               "AppDataMismatch",
               "AppdataFromMismatch",
               "MetadataSerializationFailed",
-              "OldOrderActivelyBidOn"
+              "OldOrderActivelyBidOn",
+              "WaitForCowDisabled",
+              "InsufficientValidToForCanonicalBatch",
+              "WaitForCowPreSignUnsupported"
             ]
           },
           "description": {
@@ -2349,6 +2379,34 @@
         "required": [
           "errorType",
           "description"
+        ]
+      },
+      "CanonicalBatchSchedule": {
+        "description": "When the next canonical batch starts.",
+        "type": "object",
+        "properties": {
+          "intervalSeconds": {
+            "description": "Seconds between two canonical batch times.",
+            "type": "integer"
+          },
+          "nextBatch": {
+            "description": "The next canonical batch time, in Unix seconds. Equal to the current time when a batch starts right now.\n",
+            "type": "integer"
+          },
+          "secondsUntilNextBatch": {
+            "description": "Seconds until `nextBatch` by the server's clock, so a countdown doesn't depend on the client's clock.\n",
+            "type": "integer"
+          },
+          "nextBatchValidTo": {
+            "description": "The smallest `validTo`, in Unix seconds, that an order with `enableWaitForCow` should use.\n",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "intervalSeconds",
+          "nextBatch",
+          "secondsUntilNextBatch",
+          "nextBatchValidTo"
         ]
       },
       "OrderCancellationError": {
@@ -2376,7 +2434,7 @@
         ]
       },
       "PriceEstimationError": {
-        "description": "Error quoting an order.\n\nPossible `errorType` values per HTTP status:\n* 400: `AppDataHashMismatch`, `ExcessiveValidTo`,\n  `InsufficientLiquidity`, `InsufficientValidTo`, `InvalidAppData`,\n  `InvalidNativeSellToken`, `QuoteNotVerified`, `SameBuyAndSellToken`,\n  `SellAmountDoesNotCoverFee`, `TokenTemporarilySuspended`,\n  `TradingOutsideAllowedWindow`, `UnsupportedBuyTokenDestination`,\n  `UnsupportedOrderType`, `UnsupportedPriceQuality`,\n  `UnsupportedSellTokenSource`,\n  `UnsupportedToken`\n* 403: `Forbidden`\n* 404: `NoLiquidity`\n* 500: `InternalServerError`\n",
+        "description": "Error quoting an order.\n\nPossible `errorType` values per HTTP status:\n* 400: `AppDataHashMismatch`, `ExcessiveValidTo`,\n  `InsufficientLiquidity`, `InsufficientValidTo`, `InvalidAppData`,\n  `InvalidNativeSellToken`, `QuoteNotVerified`, `SameBuyAndSellToken`,\n  `SellAmountDoesNotCoverFee`, `TokenTemporarilySuspended`,\n  `TradingOutsideAllowedWindow`, `UnsupportedBuyTokenDestination`,\n  `UnsupportedOrderType`, `UnsupportedPriceQuality`,\n  `UnsupportedSellTokenSource`,\n  `UnsupportedToken`, `WaitForCowDisabled`\n* 403: `Forbidden`\n* 404: `NoLiquidity`\n* 500: `InternalServerError`\n",
         "type": "object",
         "properties": {
           "errorType": {
@@ -2401,7 +2459,8 @@
               "UnsupportedOrderType",
               "UnsupportedPriceQuality",
               "UnsupportedSellTokenSource",
-              "UnsupportedToken"
+              "UnsupportedToken",
+              "WaitForCowDisabled"
             ]
           },
           "description": {
@@ -2678,7 +2737,7 @@
             "type": "boolean"
           },
           "protocolFeeBps": {
-            "description": "Protocol fee in basis points (e.g., \"2\" for 0.02%). This represents the volume-based fee policy. Only present when a volume fee is configured.\n",
+            "description": "Protocol fee in basis points (e.g., \"2\" for 0.02%). This represents the volume-based fee policy. Only present when the quoted order pays a volume fee, which can depend on its `appData` (e.g. `enableWaitForCow`).\n",
             "type": "string",
             "example": "2"
           }

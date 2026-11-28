@@ -207,6 +207,18 @@ export const defaultDescription: INodeProperties[] = [
 					}
 				},
 				{
+					"name": "Get Canonical Batch Schedule",
+					"value": "Get Canonical Batch Schedule",
+					"action": "Get when the next canonical batch starts.",
+					"description": "**UNSTABLE**: exists for the CoW Swap frontend; its path, response and semantics can change without notice.\n\nOrders with `enableWaitForCow` in their `appData` stay out of auctions until the next canonical batch. Canonical batches start at the Unix times that are a multiple of `intervalSeconds`. An order placed now is expected to join `nextBatch`, but one the backend first sees after `nextBatch` started joins the batch after it.\n",
+					"routing": {
+						"request": {
+							"method": "GET",
+							"url": "=/api/v1/canonical_batch_schedule"
+						}
+					}
+				},
+				{
 					"name": "Get App Data By Hash",
 					"value": "Get App Data By Hash",
 					"action": "Get the full `appData` from contract `appDataHash`.",
@@ -1522,6 +1534,25 @@ export const defaultDescription: INodeProperties[] = [
 					],
 					"operation": [
 						"Get API Version"
+					]
+				}
+			}
+		},
+		{
+			"displayName": "GET /api/v1/canonical_batch_schedule",
+			"name": "operation",
+			"type": "notice",
+			"typeOptions": {
+				"theme": "info"
+			},
+			"default": "",
+			"displayOptions": {
+				"show": {
+					"resource": [
+						"Default"
+					],
+					"operation": [
+						"Get Canonical Batch Schedule"
 					]
 				}
 			}

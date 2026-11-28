@@ -54,7 +54,7 @@ That's it. No configuration files. No code. It just works.
 ## Resources
 
 <details>
-<summary><b>Default</b> (23 operations)</summary>
+<summary><b>Default</b> (24 operations)</summary>
 
 - Post Create a new order In order to replace an existing order with a new one the appData must contain a valid replacement order UID HTTPS github com cowprotocol app data blob main src schemas v1 1 0 JSON L62 then the indicated order is cancelled and a new one placed This allows an old order to be cancelled AND a new order to be created in an atomic operation with a single signature This may be useful for replacing orders when on chain prices move outside of the original order s limit price
 - Delete Cancel multiple orders by marking them invalid with a timestamp
@@ -72,6 +72,7 @@ That's it. No configuration files. No code. It just works.
 - Get information about solver competition
 - Get information about the most recent solver competition
 - Get the API s current deployed version
+- Get when the next canonical batch starts
 - Get the full appData from contract appDataHash
 - Put Registers a full appData so it can be referenced by appDataHash
 - Put Registers a full appData and returns appDataHash
