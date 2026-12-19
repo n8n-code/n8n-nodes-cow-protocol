@@ -54,14 +54,6 @@
       "url": "https://barn.api.cow.fi/polygon"
     },
     {
-      "description": "Linea (Prod)",
-      "url": "https://api.cow.fi/linea"
-    },
-    {
-      "description": "Linea (Staging)",
-      "url": "https://barn.api.cow.fi/linea"
-    },
-    {
       "description": "BNB (Prod)",
       "url": "https://api.cow.fi/bnb"
     },
